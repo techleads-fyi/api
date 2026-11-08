@@ -17,6 +17,7 @@ import {
   rowsFromBatch,
   type OutputFormat,
 } from "./format.js"
+import type { LeadSearchMode, LookupOptions } from "./types.js"
 
 /** Exit codes: 0 ok, 1 generic, 2 auth, 5 API/lookup error, 7 bad input */
 export const EXIT = {
@@ -27,19 +28,69 @@ export const EXIT = {
   USAGE: 7,
 } as const
 
-function parseArgs(argv: string[]) {
-  const flags = {
+type Flags = {
+  help: boolean
+  json: boolean
+  names: boolean
+  account: boolean
+  domains: string
+  input: string
+  output: string
+  key: string
+  format: OutputFormat
+  cmd: string
+  tech: string
+  country: string
+  keyword: string
+  tlds: string
+  mode: string
+  limit: string
+  offset: string
+  refresh: string
+  fresh: boolean
+  scanType: string
+  jobId: string
+  idempotencyKey: string
+}
+
+function parseArgs(argv: string[]): Flags {
+  const flags: Flags = {
     help: false,
     json: false,
     names: false,
     account: false,
-    domains: "" as string,
-    input: "" as string,
-    output: "" as string,
-    key: "" as string,
-    format: "text" as OutputFormat,
-    cmd: "" as string,
+    domains: "",
+    input: "",
+    output: "",
+    key: "",
+    format: "text",
+    cmd: "",
+    tech: "",
+    country: "",
+    keyword: "",
+    tlds: "",
+    mode: "",
+    limit: "",
+    offset: "",
+    refresh: "",
+    fresh: false,
+    scanType: "",
+    jobId: "",
+    idempotencyKey: "",
   }
+
+  const cmds = new Set([
+    "login",
+    "logout",
+    "whoami",
+    "search",
+    "domains",
+    "bulk",
+    "bulk-status",
+    "bulk-results",
+    "bulk-download",
+    "bulk-cancel",
+  ])
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!
@@ -53,6 +104,18 @@ function parseArgs(argv: string[]) {
     else if (a === "-i" || a === "--input") flags.input = argv[++i] || ""
     else if (a === "-o" || a === "--output") flags.output = argv[++i] || ""
     else if (a === "--key") flags.key = argv[++i] || ""
+    else if (a === "--tech" || a === "--technologies") flags.tech = argv[++i] || ""
+    else if (a === "--country") flags.country = argv[++i] || ""
+    else if (a === "--keyword") flags.keyword = argv[++i] || ""
+    else if (a === "--tlds") flags.tlds = argv[++i] || ""
+    else if (a === "--mode") flags.mode = argv[++i] || ""
+    else if (a === "--limit") flags.limit = argv[++i] || ""
+    else if (a === "--offset") flags.offset = argv[++i] || ""
+    else if (a === "--refresh") flags.refresh = argv[++i] || ""
+    else if (a === "--fresh") flags.fresh = true
+    else if (a === "--scan-type") flags.scanType = argv[++i] || ""
+    else if (a === "--job" || a === "--job-id") flags.jobId = argv[++i] || ""
+    else if (a === "--idempotency-key") flags.idempotencyKey = argv[++i] || ""
     else if (a === "--format") {
       const v = (argv[++i] || "").toLowerCase()
       if (v !== "text" && v !== "table" && v !== "csv" && v !== "json") {
@@ -62,19 +125,25 @@ function parseArgs(argv: string[]) {
       }
       flags.format = v
       if (v === "json") flags.json = true
-    } else if (a === "login" || a === "logout" || a === "whoami") flags.cmd = a
-    else if (!a.startsWith("-") && !flags.cmd && !flags.domains && !flags.input) {
-      if (!flags.domains) flags.domains = a
+    } else if (cmds.has(a) && !flags.cmd) {
+      flags.cmd = a
+      if (a.startsWith("bulk-") && argv[i + 1] && !argv[i + 1]!.startsWith("-")) {
+        flags.jobId = argv[++i] || ""
+      }
+    } else if (!a.startsWith("-") && !flags.cmd && !flags.domains && !flags.input) {
+      flags.domains = a
     } else if (a.startsWith("-")) {
       throw Object.assign(new Error(`Unknown flag: ${a}\n\n${HELP_TEXT}`), {
         exitCode: EXIT.USAGE,
       })
+    } else if (!flags.domains && flags.cmd === "domains") {
+      flags.domains = a
     }
   }
   return flags
 }
 
-function collectDomains(flags: ReturnType<typeof parseArgs>): string[] {
+function collectDomains(flags: Flags): string[] {
   const out: string[] = []
   if (flags.domains) {
     out.push(
@@ -219,7 +288,7 @@ async function deviceLogin(): Promise<void> {
 }
 
 function formatPayload(
-  flags: ReturnType<typeof parseArgs>,
+  flags: Flags,
   single: unknown | null,
   rows: import("./types.js").LookupResult[],
   batch: unknown | null,
@@ -235,8 +304,15 @@ function formatPayload(
   })
 }
 
+function lookupOpts(flags: Flags): LookupOptions {
+  const opts: LookupOptions = {}
+  if (flags.fresh) opts.fresh = true
+  if (flags.scanType === "deep" || flags.scanType === "standard") opts.scan_type = flags.scanType
+  return opts
+}
+
 export async function runCli(argv: string[]): Promise<number> {
-  let flags: ReturnType<typeof parseArgs>
+  let flags: Flags
   try {
     flags = parseArgs(argv)
   } catch (e) {
@@ -270,42 +346,142 @@ export async function runCli(argv: string[]): Promise<number> {
 
   const client = new TechLeads({ apiKey: flags.key || undefined })
 
-  if (flags.account) {
-    const info = await client.account()
+  try {
+    if (flags.account) {
+      const info = await client.account()
+      writeOut(
+        flags.json || flags.format === "json"
+          ? JSON.stringify(info, null, 2) + "\n"
+          : formatAccountText(info),
+        flags.output || undefined,
+      )
+      return EXIT.OK
+    }
+
+    if (flags.cmd === "search") {
+      const mode = (flags.mode || "results") as LeadSearchMode
+      if (!["count", "sample", "results"].includes(mode)) {
+        process.stderr.write(`Invalid --mode ${flags.mode}\n\n${HELP_TEXT}`)
+        return EXIT.USAGE
+      }
+      if (!flags.tech && !flags.country && !flags.keyword && !flags.tlds) {
+        process.stderr.write(`search needs --tech, --country, --keyword, and/or --tlds\n\n${HELP_TEXT}`)
+        return EXIT.USAGE
+      }
+      const result = await client.leadsSearch({
+        mode,
+        technologies: flags.tech || undefined,
+        country: flags.country || undefined,
+        keyword: flags.keyword || undefined,
+        tlds: flags.tlds || undefined,
+        limit: flags.limit ? Number(flags.limit) : undefined,
+        offset: flags.offset ? Number(flags.offset) : undefined,
+      })
+      writeOut(JSON.stringify(result, null, 2) + "\n", flags.output || undefined)
+      return EXIT.OK
+    }
+
+    if (flags.cmd === "domains") {
+      const domains = collectDomains(flags)
+      if (!domains.length) {
+        process.stderr.write(`No domains given.\n\n${HELP_TEXT}`)
+        return EXIT.USAGE
+      }
+      const refresh = flags.refresh === "live" ? "live" : "cached"
+      const result = await client.leadsDomains({ domains, refresh })
+      writeOut(JSON.stringify(result, null, 2) + "\n", flags.output || undefined)
+      return EXIT.OK
+    }
+
+    if (flags.cmd === "bulk") {
+      const domains = collectDomains(flags)
+      if (!domains.length) {
+        process.stderr.write(`No domains given.\n\n${HELP_TEXT}`)
+        return EXIT.USAGE
+      }
+      const result = await client.startBulkLookup(domains, {
+        idempotencyKey: flags.idempotencyKey || undefined,
+      })
+      writeOut(JSON.stringify(result, null, 2) + "\n", flags.output || undefined)
+      return EXIT.OK
+    }
+
+    if (flags.cmd === "bulk-status") {
+      if (!flags.jobId) {
+        process.stderr.write(`bulk-status needs a job id\n\n${HELP_TEXT}`)
+        return EXIT.USAGE
+      }
+      const result = await client.getBulkJob(flags.jobId)
+      writeOut(JSON.stringify(result, null, 2) + "\n", flags.output || undefined)
+      return EXIT.OK
+    }
+
+    if (flags.cmd === "bulk-results") {
+      if (!flags.jobId) {
+        process.stderr.write(`bulk-results needs a job id\n\n${HELP_TEXT}`)
+        return EXIT.USAGE
+      }
+      const result = await client.getBulkResults(flags.jobId, {
+        offset: flags.offset ? Number(flags.offset) : undefined,
+        limit: flags.limit ? Number(flags.limit) : undefined,
+      })
+      writeOut(JSON.stringify(result, null, 2) + "\n", flags.output || undefined)
+      return EXIT.OK
+    }
+
+    if (flags.cmd === "bulk-download") {
+      if (!flags.jobId) {
+        process.stderr.write(`bulk-download needs a job id\n\n${HELP_TEXT}`)
+        return EXIT.USAGE
+      }
+      const csv = await client.downloadBulkCsv(flags.jobId)
+      writeOut(csv.endsWith("\n") ? csv : csv + "\n", flags.output || undefined)
+      return EXIT.OK
+    }
+
+    if (flags.cmd === "bulk-cancel") {
+      if (!flags.jobId) {
+        process.stderr.write(`bulk-cancel needs a job id\n\n${HELP_TEXT}`)
+        return EXIT.USAGE
+      }
+      const result = await client.cancelBulkJob(flags.jobId)
+      writeOut(JSON.stringify(result, null, 2) + "\n", flags.output || undefined)
+      return EXIT.OK
+    }
+
+    const domains = collectDomains(flags)
+    if (!domains.length) {
+      process.stderr.write(`No domains given.\n\n${HELP_TEXT}`)
+      return EXIT.USAGE
+    }
+
+    const opts = lookupOpts(flags)
+    if (domains.length === 1) {
+      const result = await client.lookup(domains[0]!, opts)
+      writeOut(
+        formatPayload(flags, result, [result], null, domains),
+        flags.output || undefined,
+      )
+      return lookupErrorMessage(result) ? EXIT.API : EXIT.OK
+    }
+
+    const batch = await client.lookupBatch(domains, opts)
+    const rows = rowsFromBatch(batch, domains)
     writeOut(
-      flags.json || flags.format === "json"
-        ? JSON.stringify(info, null, 2) + "\n"
-        : formatAccountText(info),
+      formatPayload(flags, null, rows, batch, domains),
       flags.output || undefined,
     )
-    return EXIT.OK
+    const anyErr =
+      lookupErrorMessage(batch as import("./types.js").LookupResult) ||
+      rows.some((r) => lookupErrorMessage(r))
+    return anyErr ? EXIT.API : EXIT.OK
+  } catch (e) {
+    if (e instanceof TechLeadsError) {
+      process.stderr.write(`${e.message}\n`)
+      return e.status === 401 || e.status === 403 ? EXIT.AUTH : EXIT.API
+    }
+    throw e
   }
-
-  const domains = collectDomains(flags)
-  if (!domains.length) {
-    process.stderr.write(`No domains given.\n\n${HELP_TEXT}`)
-    return EXIT.USAGE
-  }
-
-  if (domains.length === 1) {
-    const result = await client.lookup(domains[0]!)
-    writeOut(
-      formatPayload(flags, result, [result], null, domains),
-      flags.output || undefined,
-    )
-    return lookupErrorMessage(result) ? EXIT.API : EXIT.OK
-  }
-
-  const batch = await client.lookupBatch(domains)
-  const rows = rowsFromBatch(batch, domains)
-  writeOut(
-    formatPayload(flags, null, rows, batch, domains),
-    flags.output || undefined,
-  )
-  const anyErr =
-    lookupErrorMessage(batch as import("./types.js").LookupResult) ||
-    rows.some((r) => lookupErrorMessage(r))
-  return anyErr ? EXIT.API : EXIT.OK
 }
 
 export { TechLeadsError }

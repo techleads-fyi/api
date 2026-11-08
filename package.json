@@ -1,7 +1,7 @@
 {
   "name": "@techleads.fyi/api",
-  "version": "0.2.1",
-  "description": "TechLeads API SDK and CLI — technology lookup for any website",
+  "version": "0.3.1",
+  "description": "TechLeads API v3 SDK and CLI — website lookup, lead search, enrichment, bulk jobs",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -34,7 +34,9 @@
     "technographics",
     "wappalyzer",
     "builtwith",
-    "cli"
+    "lead-search",
+    "cli",
+    "mcp"
   ],
   "license": "MIT",
   "homepage": "https://techleads.fyi/developers?tab=npm",

@@ -272,11 +272,35 @@ Quick start
   tlf -d example.com --json
   tlf -u
 
-Lookup
+Website lookup
   -d, --domains <list>   Comma-separated domains
   -i, --input <file>     One domain per line (# comments ok)
   -o, --output <file>    Write result to file (else stdout)
   bare domain            tlf example.com
+  --fresh                Rescan now (always 1 credit)
+  --scan-type deep|standard
+
+Lead search (API v3)
+  tlf search --tech Shopify --country DE --mode count
+  tlf search --tech Shopify,Klaviyo --country DE --mode sample
+  tlf search --tech Shopify --country US --limit 50
+  --tech, --technologies   Comma-separated (AND)
+  --country                ISO alpha-2
+  --keyword                Company/title/description words
+  --tlds                   e.g. de,co.uk
+  --mode count|sample|results   Default: results (billed)
+  --limit / --offset
+
+Domain enrichment
+  tlf domains shopify.com,kinsta.com
+  tlf domains -i domains.txt --refresh live
+
+Bulk lookup (async, up to 10k)
+  tlf bulk -i domains.txt
+  tlf bulk-status <job_id>
+  tlf bulk-results <job_id>
+  tlf bulk-download <job_id> -o out.csv
+  tlf bulk-cancel <job_id>
 
 Formats
   --format text|table|csv|json   Default: text (category + name + spend)
