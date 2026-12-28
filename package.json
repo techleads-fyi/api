@@ -1,6 +1,6 @@
 {
   "name": "@techleads.fyi/api",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "TechLeads API v3 SDK and CLI — website lookup, lead search, enrichment, bulk jobs",
   "type": "module",
   "main": "./dist/index.js",
