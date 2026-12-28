@@ -262,7 +262,7 @@ export const HELP_TEXT = `TechLeads CLI (tlf / techleads)
 
 Install
   npm i -g @techleads.fyi/api
-  npx tlf -d example.com
+  npx -p @techleads.fyi/api tlf -d example.com
 
 Quick start
   tlf login

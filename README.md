@@ -1,111 +1,107 @@
-# @techleads.fyi/api
+# TechLeads.fyi for developers
 
-TechLeads API v3 SDK + CLI (`tlf` / `techleads`) — website lookup, lead search, domain enrichment, and bulk jobs.
+Find companies by the technology on their website, and look up any site's tech stack. Use it in Claude, ChatGPT and Cursor, from your terminal, or in your own code.
 
-[![Watch the demo](https://img.youtube.com/vi/AwCPIHtWDMw/maxresdefault.jpg)](https://www.youtube.com/watch?v=AwCPIHtWDMw)
+100M+ websites, 17,000+ technologies. A free account gets 50 credits a month.
 
-## Install
+[Get started](https://techleads.fyi/developers) · [API reference](https://techleads.fyi/developers/api) · [Get a key](https://techleads.fyi/signup)
+
+## Connect your AI app
+
+One address works everywhere. You sign in with your TechLeads.fyi account, so there is no key to paste.
+
+```
+https://api.techleads.fyi/mcp
+```
+
+| App | How |
+| --- | --- |
+| Claude | [Add to Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=TechLeads&connectorUrl=https%3A%2F%2Fapi.techleads.fyi%2Fmcp) or [step by step](connect/claude.md) |
+| ChatGPT | [Step by step](connect/chatgpt.md) (Business, Enterprise and Edu plans) |
+| Cursor | [Step by step](connect/cursor.md) |
+| VS Code | [Add to VS Code](https://vscode.dev/redirect/mcp/install?name=techleads&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fapi.techleads.fyi%2Fmcp%22%7D) or [step by step](connect/vs-code.md) |
+| Claude Code | [`claude mcp add --transport http techleads https://api.techleads.fyi/mcp`](connect/claude-code.md) |
+| Codex | [`codex mcp add techleads --url https://api.techleads.fyi/mcp`](connect/codex.md) |
+
+Then ask: *"How many Shopify stores in Germany use Klaviyo? Show me five."* Counts and five-row samples are free. More in [prompts.md](prompts.md).
+
+## Use it in your code
 
 ```bash
 npm i @techleads.fyi/api
-# global CLI
-npm i -g @techleads.fyi/api
-# or one-off
-npx tlf -d example.com
 ```
-
-## SDK
 
 ```ts
 import { TechLeads } from '@techleads.fyi/api'
 
 const tl = new TechLeads({ apiKey: process.env.TECHLEADS_API_KEY })
 
-// Website lookup (1 credit; free within 30 days of a prior charge)
-const r = await tl.lookup('example.com')
-console.log(r.technologies, r.technology_spend)
-
-await tl.lookupBatch(['shopify.com', 'stripe.com'])
-
-// Lead search — count/sample free; results = 1 credit per website
+// Free: how many companies match?
 const count = await tl.leadsSearch({
   mode: 'count',
   technologies: ['Shopify', 'Klaviyo'],
   country: 'DE',
 })
-const leads = await tl.leadsSearch({
-  mode: 'results',
-  technologies: 'Shopify',
-  country: 'US',
-  limit: 100,
-})
+console.log(count.data?.total)
 
-// Enrich domains from the index (or refresh: 'live')
-await tl.leadsDomains({ domains: ['shopify.com', 'kinsta.com'], refresh: 'cached' })
+// 1 credit per company
+const page = await tl.leadsSearch({ technologies: 'Shopify', country: 'US', limit: 100 })
 
-// Async bulk lookup (up to 10,000)
-const job = await tl.startBulkLookup(['a.com', 'b.com'])
-await tl.getBulkJob(job.data!.job_id)
-
-const account = await tl.account()
+// 1 credit per website
+const site = await tl.lookup('example.com')
+console.log(site.technologies, site.technology_spend)
 ```
 
-Base URL defaults to `https://techleads.fyi/api/v3`.
+The package also has `lookupBatch` (up to 1,000 websites), `leadsDomains` (enrich your own list), `startBulkLookup`, `getBulkJob`, `getBulkResults`, `downloadBulkCsv` and `cancelBulkJob` (up to 10,000), and `account`.
 
-## CLI
+The industry, region, business type, company size and "does not use" filters are in the API but not yet in the package. Call [the API](https://techleads.fyi/developers/api#search-companies) for those.
+
+Any other language works too: [openapi.json](https://techleads.fyi/openapi.json) describes every endpoint.
+
+## Use it in your terminal
 
 ```bash
+npm i -g @techleads.fyi/api
 tlf login
 tlf -d example.com
-tlf -d example.com,x.com --format table
-tlf -i domains.txt -o out.csv --format csv
-tlf -d example.com --json
-tlf -d example.com --names
-tlf -u
-
-# Lead search
-tlf search --tech Shopify --country DE --mode count
-tlf search --tech Shopify,Klaviyo --country DE --mode sample
-tlf search --tech Shopify --country US --limit 50
-
-# Domain enrichment
-tlf domains shopify.com,kinsta.com
-tlf domains -i domains.txt --refresh live
-
-# Bulk jobs
-tlf bulk -i domains.txt
-tlf bulk-status <job_id>
-tlf bulk-results <job_id>
-tlf bulk-download <job_id> -o out.csv
+tlf -i domains.txt -o stacks.csv --format csv
+tlf search --tech Shopify,Klaviyo --country DE --mode count
 ```
 
-| Flag / command | Meaning |
-|------|---------|
-| `-d` / `--domains` | Comma-separated domains |
-| `-i` / `--input` | File, one domain per line |
-| `-o` / `--output` | Write to file |
-| `--format text\|table\|csv\|json` | Output format (default `text`) |
-| `--json` | Same as `--format json` |
-| `--names` | Names only (lookup) |
-| `--fresh` | Rescan now |
-| `search` | Lead search (`--tech`, `--country`, `--mode`, …) |
-| `domains` | Enrich domains |
-| `bulk` / `bulk-status` / `bulk-results` / `bulk-download` / `bulk-cancel` | Async bulk jobs |
-| `--key` | API key override |
-| `-u` / `whoami` | Account + credits |
-
-Config: `~/.config/techleads/config.json` or `TECHLEADS_API_KEY`.
-
-Docs: https://techleads.fyi/developers
-
-## Development
+To run it once without installing:
 
 ```bash
-git clone git@github.com:techleads-fyi/api.git
+npx -p @techleads.fyi/api tlf -d example.com
+```
+
+| Command | What it does |
+| --- | --- |
+| `-d`, `-i` | Websites to look up: a comma-separated list, or a file with one per line |
+| `-o`, `--format` | Write to a file; `text`, `table`, `csv` or `json` |
+| `--names`, `--fresh` | Technology names only; scan the website now |
+| `search` | Company search: `--tech`, `--country`, `--keyword`, `--tlds`, `--limit`, `--mode count`, `sample` or `results` |
+| `domains` | Enrich domains; add `--refresh live` to scan now |
+| `bulk` | Start a job, then `bulk-status`, `bulk-results`, `bulk-download` or `bulk-cancel` with its id |
+| `-u` | Your account and credits left |
+
+Your key is saved in `~/.config/techleads/config.json`. You can also set `TECHLEADS_API_KEY` or pass `--key`.
+
+## Credits
+
+One credit is one company returned or one site looked up. Counts, samples, errors and repeats within 30 days are free. [Plans](https://techleads.fyi/pricing)
+
+## Work on the package
+
+```bash
+git clone https://github.com/techleads-fyi/api.git
 cd api
 npm i
 npm run build
 node bin/tlf.js -h
 ```
 
-Publish (maintainers): `npm publish --access public` (runs `prepublishOnly` → `tsc`).
+## Help
+
+Open an [issue](https://github.com/techleads-fyi/api/issues), or write to contact@techleads.fyi. There is also a [33-minute video](https://www.youtube.com/watch?v=AwCPIHtWDMw) with Claude, Cursor, Codex and Clay.
+
+[MIT licence](LICENSE)

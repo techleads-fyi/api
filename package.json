@@ -39,7 +39,7 @@
     "mcp"
   ],
   "license": "MIT",
-  "homepage": "https://techleads.fyi/developers?tab=npm",
+  "homepage": "https://techleads.fyi/developers",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/techleads-fyi/api.git"
