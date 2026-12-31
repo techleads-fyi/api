@@ -2,7 +2,7 @@
 
 Find companies by the technology on their website, and look up any site's tech stack. Use it in Claude, ChatGPT and Cursor, from your terminal, or in your own code.
 
-100M+ websites, 17,000+ technologies. A free account gets 50 credits a month.
+100M+ websites, 17,500+ technologies. A free account gets 50 credits a month.
 
 [Get started](https://techleads.fyi/developers) · [API reference](https://techleads.fyi/developers/api) · [Get a key](https://techleads.fyi/signup)
 
